@@ -464,6 +464,38 @@ button.card{display:flex;flex-direction:column;justify-content:flex-start;align-
 .rk-row{align-items:center}
 .rk-top .tier{flex:none}
 
+/* ===== อนิเมชั่นได้ EXP + เลื่อนขั้น ===== */
+.xp-toast{position:fixed;left:50%;top:calc(1rem + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:140;width:min(22rem,calc(100% - 2rem));background:#0a0a0a;color:#fff;border-radius:1.25rem;padding:.9rem 1.1rem;box-shadow:0 14px 40px rgba(0,0,0,.35);pointer-events:none;animation:xp-in .45s cubic-bezier(.22,1,.36,1)}
+.xp-head{display:flex;align-items:center;gap:.6rem}.xp-head b{font-size:1.6rem;margin-right:auto}
+.xp-bar{height:.55rem;margin:.55rem 0 .4rem;border-radius:9999px;background:rgba(255,255,255,.18);overflow:hidden}
+.xp-bar i{display:block;height:100%;background:var(--tc)}
+.xp-toast small{display:block;color:rgba(255,255,255,.7);font-size:.78rem}
+.lvl{position:fixed;inset:0;z-index:141;display:grid;place-items:center;padding:1.5rem;background:rgba(10,10,10,.88);color:#fff;text-align:center;overflow:hidden;animation:xp-fade .3s}
+.lvl-box{position:relative;display:flex;flex-direction:column;align-items:center;gap:.6rem}
+.lvl .tic.xl{width:9rem;height:9rem;animation:lvl-pop .8s cubic-bezier(.2,1.6,.4,1) .15s backwards}
+.lvl h2{font-size:2.4rem;color:var(--tc);text-transform:uppercase}
+.lvl button{margin-top:1rem;background:#fff;color:#0a0a0a;border-radius:9999px;padding:.7rem 2rem;font-weight:700}
+.spark{position:absolute;left:50%;top:50%;width:.5rem;height:.5rem;border-radius:2px;background:var(--tc);opacity:0;animation:spark 1.2s ease-out .4s}
+@keyframes xp-in{from{opacity:0;transform:translate(-50%,-120%)}}
+@keyframes xp-fade{from{opacity:0}}
+@keyframes lvl-pop{from{opacity:0;transform:scale(.2) rotate(-25deg)}}
+@keyframes spark{from{opacity:1;transform:none}to{opacity:0;transform:translate(var(--x),var(--y)) rotate(260deg)}}
+/* ===== แผงเลือกท่า ===== */
+.pick-btn{display:flex;justify-content:space-between;align-items:center;gap:.6rem;width:100%;min-height:3rem;padding:.7rem 1rem;border-radius:1rem;background:#fff;border:1px solid #d6d5d2;color:#111;text-align:left;font-weight:600}
+.picker{position:fixed;inset:0;z-index:135;display:flex;flex-direction:column;background:#fff;color:#111;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+.pk-in{display:flex;flex-direction:column;min-height:0;flex:1;width:min(40rem,100%);margin:0 auto}
+.pk-top{display:flex;justify-content:space-between;align-items:center;padding:1rem}
+.pk-chips{display:flex;flex-wrap:wrap;gap:.5rem;padding:0 1rem .8rem;border-bottom:1px solid #e6e5e2}
+.picker button{color:inherit}
+.pk-chips button,.pk-close{min-height:2.75rem;padding:.4rem 1rem;border-radius:9999px;background:#f1f0ee}
+.pk-chips button[aria-pressed=true]{background:#0a0a0a;color:#fff}
+.pk-list{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:.5rem 1rem 1rem}
+.pk-row{display:flex;gap:.5rem;margin-bottom:.5rem}
+.pk-row button{min-height:3.5rem;border-radius:1rem;background:#f1f0ee}
+.pk-row .pk-name{flex:1;text-align:left;padding:.7rem 1rem}
+.pk-row .pk-name[aria-current=true]{box-shadow:inset 0 0 0 2px #0a0a0a}
+.pk-row .pk-star{flex:none;width:3.5rem;font-size:1.5rem;color:#8a8a8a}
+.pk-row .pk-star[aria-pressed=true]{color:#b15f2c}
 </style>
 </head>
 <body>
@@ -717,7 +749,7 @@ button.card{display:flex;flex-direction:column;justify-content:flex-start;align-
   </div>
   <section id='seg-log'>
     <div class='panel'>
-      <label for='t-ex'>ท่าออกกำลังกาย</label><select id='t-ex'></select>
+      <label for='t-pick'>ท่าออกกำลังกาย</label><button type='button' id='t-pick' class='pick-btn' aria-haspopup='dialog'></button><select id='t-ex' hidden></select>
       <p class='hint' id='t-last'></p>
       <div class='grid' style='margin-top:.7rem'>
         <div><label for='t-w'>น้ำหนัก (กก.)</label><input id='t-w' type='number' inputmode='decimal' step='0.5' min='0' max='1000' placeholder='0 = น้ำหนักตัว'></div>
@@ -1692,6 +1724,7 @@ function lastSessionText(ex) {
 }
 function prefillFromLast() {
   const ex = $('t-ex').value;
+  $('t-pick').textContent = ex || 'เลือกท่า';
   const past = sets.filter((s) => s.ex === ex).sort((a, b) => b.t - a.t);
   if (past.length) { $('t-w').value = past[0].w > 0 ? kgs(past[0].w) : ''; $('t-r').value = past[0].reps; } else { $('t-w').value = ''; $('t-r').value = ''; }
   $('t-last').textContent = lastSessionText(ex);
@@ -1886,6 +1919,95 @@ function decorateInfo() {
 const _renderInfo = renderInfo;
 renderInfo = function () { _renderInfo(); decorateInfo(); };
 
+/* ---------- อนิเมชั่นได้ EXP + เลื่อนขั้น ---------- */
+let xpTimer = 0, xpFrame = 0;
+function showXP(before, after) {
+  const gain = after.shown - before.shown; if (!(gain > 0)) return;
+  document.querySelectorAll('.xp-toast').forEach((el) => el.remove());
+  clearTimeout(xpTimer); cancelAnimationFrame(xpFrame);
+  const name = (id) => ZONES[id].n.replace(/ \(.*\)/, '');
+  const parts = Object.keys(after.xp).filter((id) => after.xp[id] > before.xp[id])
+    .map((id) => name(id) + ' +' + nf(after.xp[id] - before.xp[id])).join(', ');
+  const el = document.createElement('div'); el.className = 'xp-toast'; el.setAttribute('role', 'status');
+  el.innerHTML = '<div class="xp-head"></div><div class="xp-bar"><i></i></div><small></small><small></small>';
+  const [head, bar, info, list] = el.children;
+  list.textContent = parts;
+  document.body.appendChild(el);
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let start = 0, lastTier = -1;
+  const step = (now) => {
+    start = start || now;
+    const p = calm ? 1 : Math.max(0, Math.min(1, (now - start - 300) / 1300));
+    const v = before.shown + gain * (1 - Math.pow(1 - p, 3)), ti = tierOf(v);
+    if (ti.i !== lastTier) { lastTier = ti.i; head.innerHTML = '<b></b>' + tierIcon(ti.i, 'md') + '<span>' + ti.t.n + '</span>'; el.style.setProperty('--tc', ti.t.c); }
+    head.firstChild.textContent = '+' + nf(gain * p) + ' XP';
+    bar.firstChild.style.width = (ti.pct * 100) + '%';
+    info.textContent = 'แรงค์รวม ' + nf(v) + ' XP' + (ti.next ? ' · อีก ' + nf(ti.next.xp - v) + ' ถึง ' + ti.next.n : '');
+    if (p < 1) { xpFrame = requestAnimationFrame(step); return; }
+    // นับ XP จบแล้วค่อยแสดงการเลื่อนขั้น
+    const ups = [];
+    if (after.ti.i > before.ti.i) ups.push({ label: 'แรงค์รวม', i: after.ti.i });
+    Object.keys(after.xp).forEach((id) => { const i = tierOf(after.xp[id]).i; if (i > tierOf(before.xp[id]).i) ups.push({ label: name(id), i }); });
+    xpTimer = setTimeout(() => { if (ups.length) { el.remove(); showRankUp(ups); } else xpTimer = setTimeout(() => el.remove(), 1600); }, 600);
+  };
+  xpFrame = requestAnimationFrame(step);
+}
+function showRankUp(ups) {
+  const u = ups[0], t = TIERS[u.i], back = document.activeElement;
+  const el = document.createElement('div'); el.className = 'lvl'; el.style.setProperty('--tc', t.c);
+  el.setAttribute('role', 'alertdialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'เลื่อนขั้น');
+  let sparks = '';
+  for (let k = 0; k < 28; k++) { const a = k / 28 * Math.PI * 2, r = 130 + (k % 3) * 45; sparks += `<i class="spark" style="--x:${Math.round(Math.cos(a) * r)}px;--y:${Math.round(Math.sin(a) * r)}px"></i>`; }
+  el.innerHTML = `${sparks}<div class="lvl-box"><p>เลื่อนขั้น!</p>${tierIcon(u.i, 'xl')}<h2>${t.n}</h2><p></p><button type="button">${ups.length > 1 ? 'ถัดไป' : 'ฝึกต่อ'}</button></div>`;
+  el.querySelectorAll('p')[1].textContent = u.label;
+  const btn = el.querySelector('button');
+  const key = (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); close(); }
+    else if (e.key === 'Tab') { e.preventDefault(); e.stopImmediatePropagation(); btn.focus(); }
+  };
+  const close = () => { window.removeEventListener('keydown', key, true); el.remove(); if (ups.length > 1) showRankUp(ups.slice(1)); else if (back) back.focus(); };
+  btn.addEventListener('click', close);
+  window.addEventListener('keydown', key, true);
+  document.body.appendChild(el); btn.focus();
+}
+
+/* ---------- แผงเลือกท่า: กรองตามกล้ามเนื้อ + ปักดาว ---------- */
+const FAV_KEY = 'fitapp:favs';
+let favs = [], pickCat = 'ทั้งหมด';
+try { const f = JSON.parse(localStorage.getItem(FAV_KEY)); if (Array.isArray(f)) favs = f; } catch (e) {}
+function openPicker() {
+  const el = document.createElement('div'); el.className = 'picker';
+  el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'เลือกท่า');
+  el.setAttribute('data-lenis-prevent', '');
+  el.innerHTML = '<div class="pk-in"><div class="pk-top"><b>เลือกท่า</b><button type="button" class="pk-close">ปิด</button></div><div class="pk-chips"></div><div class="pk-list"></div></div>';
+  const chips = el.querySelector('.pk-chips'), list = el.querySelector('.pk-list');
+  const draw = () => {
+    chips.innerHTML = ['ทั้งหมด', '★ โปรด', 'อก', 'หลัง', 'ขา', 'ไหล่', 'แขน', 'แกนกลาง']
+      .map((c) => `<button type="button" data-cat="${c}" aria-pressed="${c === pickCat}">${c}</button>`).join('');
+    const isFav = (e) => favs.includes(e.name);
+    const items = EXERCISES.filter((e) => pickCat === 'ทั้งหมด' || (pickCat === '★ โปรด' ? isFav(e) : e.muscle === pickCat))
+      .sort((a, b) => isFav(b) - isFav(a));
+    list.innerHTML = items.map((e) => `<div class="pk-row"><button type="button" class="pk-name" data-name="${e.name}" aria-current="${e.name === $('t-ex').value}">${e.name}</button><button type="button" class="pk-star" data-star="${e.name}" aria-pressed="${isFav(e)}" aria-label="ปักดาว ${e.name}">${isFav(e) ? '★' : '☆'}</button></div>`).join('')
+      || '<p>ยังไม่มีท่าโปรด กด ☆ ข้างชื่อท่าเพื่อปักดาว</p>';
+  };
+  const key = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); close(); } };
+  const close = () => { window.removeEventListener('keydown', key, true); el.remove(); $('t-pick').focus(); };
+  el.addEventListener('click', (ev) => {
+    const b = ev.target.closest('button'); if (!b) return;
+    const d = b.dataset;
+    if (b.classList.contains('pk-close')) close();
+    else if (d.cat) { pickCat = d.cat; draw(); list.scrollTop = 0; }
+    else if (d.star) {
+      favs = favs.includes(d.star) ? favs.filter((n) => n !== d.star) : favs.concat(d.star);
+      try { localStorage.setItem(FAV_KEY, JSON.stringify(favs)); } catch (e) {}
+      const y = list.scrollTop; draw(); list.scrollTop = y;
+    } else if (d.name) { $('t-ex').value = d.name; prefillFromLast(); close(); }
+  });
+  window.addEventListener('keydown', key, true);
+  draw(); document.body.appendChild(el); el.querySelector('.pk-close').focus();
+}
+$('t-pick').addEventListener('click', openPicker);
+
 /* ---------- วาดหน้า "ฝึก" ---------- */
 function renderTrain() {
   if (!$('t-ex')) return;
@@ -1920,9 +2042,11 @@ $('t-add').addEventListener('click', () => {
   if (!exByName[ex]) return msg('เลือกท่าก่อน');
   if (!(w >= 0 && w <= 1000)) return msg('น้ำหนักต้องอยู่ระหว่าง 0–1000 กก.');
   if (!(reps >= 1 && reps <= 200)) return msg('จำนวนครั้งต้องอยู่ระหว่าง 1–200');
+  const before = overallInfo();
   const s = addSet(ex, w, reps), pr = prFlags()[s.id];
   msg(pr ? 'บันทึกแล้ว และเป็น PR ใหม่ (' + pr.join(' + ') + ')' : 'บันทึกเซตแล้ว');
   startRest(restPick); renderTrain(); updateMapRanks();
+  showXP(before, overallInfo());
 });
 $('app-drawer').addEventListener('click', (ev) => {
   const b = ev.target.closest('[data-log]'); if (b) { openLog(b.dataset.log); return; }
